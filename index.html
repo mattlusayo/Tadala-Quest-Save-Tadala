@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Save Tadala! 🍌</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0a1a;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100vh;
+  font-family: 'Press Start 2P', monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+#game-wrapper {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 8px;
+}
+
+#hud {
+  display: flex; justify-content: space-between; align-items: center;
+  width: 100%;
+  max-width: 800px;
+  padding: 6px 12px;
+  background: #0d0d2b;
+  border: 3px solid #ffd700;
+  color: #ffd700;
+  font-size: 9px;
+  image-rendering: pixelated;
+}
+
+#canvas {
+  display: block;
+  border: 4px solid #ffd700;
+  image-rendering: pixelated;
+  cursor: none;
+  max-width: 100vw;
+}
+
+/* Mobile controls */
+#mobile-controls {
+  display: none;
+  gap: 12px;
+  margin-top: 8px;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 800px;
+  padding: 0 8px;
+}
+
+.ctrl-btn {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 16px;
+  background: rgba(255,215,0,0.15);
+  border: 3px solid #ffd700;
+  color: #ffd700;
+  border-radius: 8px;
+  padding: 14px 20px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  active-color: rgba(255,215,0,0.4);
+  min-width: 60px; min-height: 54px;
+  display: flex; align-items: center; justify-content: center;
+}
+.ctrl-btn:active { background: rgba(255,215,0,0.35); transform: scale(0.95); }
+
+.ctrl-left-group { display: flex; gap: 8px; }
+.ctrl-right-group { display: flex; gap: 8px; }
+
+@media (max-width: 820px) {
+  #mobile-controls { display: flex; }
+}
+
+/* Screens */
+.screen {
+  display: none;
+  position: absolute; inset: 0;
+  flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.88);
+  color: #ffd700;
+  text-align: center;
+  gap: 18px;
+  padding: 24px;
+  z-index: 10;
+}
+.screen.on { display: flex; }
+.screen h2 { font-size: clamp(10px, 3vw, 18px); line-height: 1.8; color: #ff6eb4; }
+.screen p { font-size: clamp(7px, 2vw, 11px); color: #aad4ff; line-height: 2; }
+.screen .big { font-size: clamp(24px, 6vw, 48px); }
+
+.pixel-btn {
+  font-family: 'Press Start 2P', monospace;
+  font-size: clamp(8px, 2vw, 12px);
+  background: #ffd700;
+  color: #0a0a1a;
+  border: none; border-radius: 4px;
+  padding: 12px 24px; cursor: pointer;
+  transition: transform 0.1s;
+  margin-top: 6px;
+}
+.pixel-btn:hover { transform: scale(1.05); background: #ffe44d; }
+.pixel-btn.alt { background: transparent; color: #ffd700; border: 3px solid #ffd700; }
+
+#win-screen .big { animation: heartbeat 0.7s ease infinite alternate; }
+@keyframes heartbeat { from{transform:scale(1)} to{transform:scale(1.1)} }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="hud">
+    <span>🍌 <span id="hud-bananas">0/10</span></span>
+    <span id="hud-title">SAVE TADALA!</span>
+    <span>❤️ <span id="hud-lives">3</span> &nbsp; LVL <span id="hud-level">1</span></span>
+  </div>
+
+  <div style="position:relative;">
+    <canvas id="canvas" width="800" height="450"></canvas>
+
+    <!-- Start screen -->
+    <div class="screen on" id="start-screen">
+      <div class="big">🍌</div>
+      <h2>SAVE TADALA!</h2>
+      <p>Tadala is trapped in the tower!<br>
+      Collect ALL the bananas 🍌<br>
+      to unlock the tower door.<br>
+      Watch out for enemies! 👾</p>
+      <p style="color:#ffd700;font-size:clamp(6px,1.5vw,9px);">
+        ← → MOVE &nbsp;|&nbsp; SPACE / ↑ JUMP<br>
+        Mobile: use buttons below
+      </p>
+      <button class="pixel-btn" id="start-btn">▶ START GAME</button>
+    </div>
+
+    <!-- Win screen -->
+    <div class="screen" id="win-screen">
+      <div class="big">💛</div>
+      <h2>YOU SAVED TADALA!</h2>
+      <p style="color:#ff6eb4;">She's free! 🎉<br>
+      Tadala: "My hero! 😘"<br>
+      Matt: "I brought bananas."<br>
+      Tadala: "...I love you."</p>
+      <button class="pixel-btn" id="next-btn">▶ NEXT LEVEL</button>
+    </div>
+
+    <!-- Game over screen -->
+    <div class="screen" id="gameover-screen">
+      <div class="big">💔</div>
+      <h2>GAME OVER</h2>
+      <p>Tadala is still in the tower...<br>Try again, Matt! 💪</p>
+      <button class="pixel-btn" id="retry-btn">↩ TRY AGAIN</button>
+    </div>
+  </div>
+
+  <!-- Mobile controls -->
+  <div id="mobile-controls">
+    <div class="ctrl-left-group">
+      <button class="ctrl-btn" id="btn-left">◀</button>
+      <button class="ctrl-btn" id="btn-right">▶</button>
+    </div>
+    <div class="ctrl-right-group">
+      <button class="ctrl-btn" id="btn-jump">▲ JUMP</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// ── Responsive canvas ──────────────────────────────────────────────────────
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth, 800);
+  const scale = maxW / 800;
+  canvas.style.width = `${800 * scale}px`;
+  canvas.style.height = `${450 * scale}px`;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ── Game constants ─────────────────────────────────────────────────────────
+const W = 800, H = 450;
+const TILE = 32;
+const GRAVITY = 0.55;
+const JUMP_FORCE = -12.5;
+const SPEED = 3.5;
+const COLS = Math.ceil(W / TILE);
+
+// ── Colors ─────────────────────────────────────────────────────────────────
+const C = {
+  sky1: '#1a0a3e', sky2: '#0d1f5c',
+  ground: '#4a2f1a', grass: '#3d8c40', grassTop: '#52b356',
+  brick: '#8b4513', brickDark: '#6b3410', brickLight: '#a0522d',
+  platform: '#5a3a1a', platTop: '#7a5a2a',
+  banana: '#ffd700', bananaShine: '#fff9a0',
+  player: '#e8a830', playerDark: '#c4861a', playerEye: '#fff',
+  enemy: '#e03030', enemyDark: '#a01010',
+  tower: '#555577', towerDark: '#333355', towerWindow: '#ffdd44',
+  heart: '#ff4466',
+  coin: '#ffd700',
+  cloud: '#ddeeff',
+};
+
+// ── Input ──────────────────────────────────────────────────────────────────
+const keys = { left: false, right: false, jump: false, jumpHeld: false };
+let jumpPressed = false;
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+  if ((e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') && !keys.jumpHeld) {
+    keys.jump = true; keys.jumpHeld = true;
+  }
+  e.preventDefault();
+}, { passive: false });
+
+document.addEventListener('keyup', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    keys.jumpHeld = false; keys.jump = false;
+  }
+});
+
+// Mobile buttons
+function mobileBtn(id, key) {
+  const btn = document.getElementById(id);
+  const press = e => { e.preventDefault(); keys[key] = true; if(key==='jump'){keys.jump=true;keys.jumpHeld=true;} };
+  const release = e => { e.preventDefault(); keys[key] = false; if(key==='jump'){keys.jumpHeld=false;keys.jump=false;} };
+  btn.addEventListener('touchstart', press, { passive: false });
+  btn.addEventListener('touchend', release, { passive: false });
+  btn.addEventListener('mousedown', press);
+  btn.addEventListener('mouseup', release);
+}
+mobileBtn('btn-left','left');
+mobileBtn('btn-right','right');
+mobileBtn('btn-jump','jump');
+
+// ── Level designs ─────────────────────────────────────────────────────────
+// Each level: platforms[], bananaPositions[], enemies[], bananasNeeded
+function makeLevel(num) {
+  const levels = [
+    // Level 1 - easy intro
+    {
+      platforms: [
+        // ground
+        {x:0,y:416,w:W,h:34,type:'ground'},
+        // platforms
+        {x:150,y:340,w:96,h:16,type:'brick'},
+        {x:320,y:280,w:96,h:16,type:'brick'},
+        {x:500,y:320,w:96,h:16,type:'brick'},
+        {x:650,y:250,w:96,h:16,type:'brick'},
+        {x:100,y:220,w:64,h:16,type:'brick'},
+      ],
+      bananas:[
+        {x:180,y:306},{x:350,y:246},{x:530,y:286},
+        {x:680,y:216},{x:120,y:186},{x:400,y:390},
+        {x:250,y:390},{x:600,y:390},{x:50,y:390},{x:700,y:390},
+      ],
+      enemies:[
+        {x:250,y:384,dir:1,speed:1.2,range:[180,380]},
+        {x:450,y:384,dir:-1,speed:1.5,range:[380,580]},
+      ],
+      towerX: 720, bananasNeeded: 10,
+    },
+    // Level 2 - more challenge
+    {
+      platforms: [
+        {x:0,y:416,w:W,h:34,type:'ground'},
+        {x:80,y:360,w:80,h:16,type:'brick'},
+        {x:220,y:300,w:80,h:16,type:'brick'},
+        {x:360,y:340,w:64,h:16,type:'brick'},
+        {x:460,y:270,w:80,h:16,type:'brick'},
+        {x:580,y:220,w:80,h:16,type:'brick'},
+        {x:680,y:300,w:80,h:16,type:'brick'},
+        {x:320,y:200,w:64,h:16,type:'brick'},
+        {x:160,y:180,w:64,h:16,type:'brick'},
+      ],
+      bananas:[
+        {x:100,y:326},{x:240,y:266},{x:375,y:306},
+        {x:480,y:236},{x:600,y:186},{x:700,y:266},
+        {x:340,y:166},{x:175,y:146},{x:50,y:390},{x:650,y:390},
+      ],
+      enemies:[
+        {x:200,y:384,dir:1,speed:1.8,range:[100,380]},
+        {x:500,y:384,dir:-1,speed:2,range:[380,700]},
+        {x:350,y:308,dir:1,speed:1.4,range:[220,450]},
+      ],
+      towerX: 720, bananasNeeded: 10,
+    },
+    // Level 3 - hard
+    {
+      platforms: [
+        {x:0,y:416,w:300,h:34,type:'ground'},
+        {x:500,y:416,w:300,h:34,type:'ground'},
+        {x:120,y:340,w:64,h:16,type:'brick'},
+        {x:240,y:280,w:64,h:16,type:'brick'},
+        {x:340,y:340,w:64,h:16,type:'brick'},
+        {x:440,y:280,w:64,h:16,type:'brick'},
+        {x:540,y:340,w:64,h:16,type:'brick'},
+        {x:640,y:270,w:64,h:16,type:'brick'},
+        {x:200,y:210,w:64,h:16,type:'brick'},
+        {x:360,y:180,w:64,h:16,type:'brick'},
+        {x:520,y:210,w:64,h:16,type:'brick'},
+        {x:680,y:190,w:64,h:16,type:'brick'},
+      ],
+      bananas:[
+        {x:140,y:306},{x:260,y:246},{x:360,y:306},
+        {x:460,y:246},{x:560,y:306},{x:660,y:236},
+        {x:220,y:176},{x:380,y:146},{x:540,y:176},{x:700,y:156},
+      ],
+      enemies:[
+        {x:100,y:384,dir:1,speed:2,range:[0,280]},
+        {x:550,y:384,dir:1,speed:2.2,range:[500,780]},
+        {x:300,y:248,dir:1,speed:1.8,range:[240,430]},
+        {x:500,y:248,dir:-1,speed:2,range:[340,630]},
+      ],
+      towerX: 720, bananasNeeded: 10,
+    },
+  ];
+  return levels[Math.min(num-1, levels.length-1)];
+}
+
+// ── Game state ─────────────────────────────────────────────────────────────
+let level = 1, lives = 3, totalBananas = 0;
+let player, platforms, bananas, enemies, bananasCollected, gameState;
+let particles = [];
+let cameraX = 0;
+let frameCount = 0;
+
+// clouds
+const clouds = Array.from({length:6},()=>({
+  x: Math.random()*W, y: 20+Math.random()*80,
+  w: 80+Math.random()*80, speed: 0.2+Math.random()*0.3
+}));
+
+function initLevel() {
+  const lvl = makeLevel(level);
+  platforms = lvl.platforms;
+  bananas = lvl.bananas.map((b,i) => ({...b, id:i, collected:false, bob:Math.random()*Math.PI*2}));
+  enemies = lvl.enemies.map(e => ({...e, vy:0, onGround:false, stunned:0}));
+  bananasCollected = 0;
+
+  player = {
+    x: 40, y: 300, w: 26, h: 30,
+    vx: 0, vy: 0,
+    onGround: false,
+    facingRight: true,
+    invincible: 0,
+    animFrame: 0,
+    animTimer: 0,
+    dead: false,
+    deathTimer: 0,
+  };
+
+  particles = [];
+  cameraX = 0;
+  gameState = 'playing';
+
+  document.getElementById('hud-bananas').textContent = `0/${lvl.bananasNeeded}`;
+  document.getElementById('hud-lives').textContent = lives;
+  document.getElementById('hud-level').textContent = level;
+}
+
+// ── Physics ────────────────────────────────────────────────────────────────
+// Simple, direct approach: move, then snap out of any platform from the top.
+// No resolvers, no overlap functions — just direct position correction.
+
+function applyPhysics(obj) {
+  const PW = obj.w, PH = obj.h;
+
+  // Gravity
+  obj.vy += GRAVITY;
+  if (obj.vy > 16) obj.vy = 16;
+
+  // Move horizontally
+  obj.x += obj.vx;
+  if (obj.x < 0)       { obj.x = 0;       obj.vx = 0; }
+  if (obj.x + PW > W)  { obj.x = W - PW;  obj.vx = 0; }
+
+  // Move vertically
+  obj.y += obj.vy;
+  obj.onGround = false;
+
+  // Platform collision — only land on top surface, only when falling down
+  for (let i = 0; i < platforms.length; i++) {
+    const pl = platforms[i];
+    // Must horizontally overlap
+    if (obj.x + PW <= pl.x || obj.x >= pl.x + pl.w) continue;
+    // Feet must have crossed the platform top surface this frame
+    if (obj.vy >= 0 && obj.y + PH >= pl.y && obj.y + PH <= pl.y + pl.h + 1) {
+      obj.y = pl.y - PH;
+      obj.vy = 0;
+      obj.onGround = true;
+    }
+  }
+}
+
+// ── Particles ──────────────────────────────────────────────────────────────
+function spawnParticles(x, y, color, count=8) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * (2 + Math.random() * 3),
+      vy: Math.sin(angle) * (2 + Math.random() * 3) - 2,
+      life: 1, decay: 0.04 + Math.random() * 0.04,
+      size: 4 + Math.random() * 4,
+      color,
+    });
+  }
+}
+
+// ── Update ─────────────────────────────────────────────────────────────────
+function update() {
+  if (gameState !== 'playing') return;
+  frameCount++;
+
+  // clouds
+  clouds.forEach(c => { c.x += c.speed; if (c.x > W+120) c.x = -120; });
+
+  // player animation
+  player.animTimer++;
+  if (player.animTimer > 8) { player.animFrame = (player.animFrame+1)%4; player.animTimer=0; }
+
+  // player death
+  if (player.dead) {
+    player.deathTimer++;
+    player.vy += GRAVITY;
+    player.y += player.vy;
+    if (player.deathTimer > 80) {
+      lives--;
+      document.getElementById('hud-lives').textContent = lives;
+      if (lives <= 0) {
+        gameState = 'gameover';
+        document.getElementById('gameover-screen').classList.add('on');
+      } else {
+        initLevel();
+      }
+    }
+    return;
+  }
+
+  // input
+  if (keys.left)       { player.vx = -SPEED; player.facingRight = false; }
+  else if (keys.right) { player.vx =  SPEED; player.facingRight = true;  }
+  else                 { player.vx *= 0.6; }
+
+  if (keys.jump && player.onGround) {
+    player.vy = JUMP_FORCE;
+    keys.jump = false;
+    spawnParticles(player.x + player.w/2, player.y + player.h, '#fff', 5);
+  }
+  keys.jump = false;
+
+  applyPhysics(player);
+
+  // fall death
+  if (player.y > H + 50) killPlayer();
+
+  // invincibility
+  if (player.invincible > 0) player.invincible--;
+
+  // banana collection
+  const lvl = makeLevel(level);
+  bananas.forEach(b => {
+    if (b.collected) return;
+    b.bob += 0.08;
+    const by = b.y + Math.sin(b.bob)*4;
+    const hit = player.x < b.x+10 && player.x+player.w > b.x-10 && player.y < by+12 && player.y+player.h > by-12;
+    if (hit) {
+      b.collected = true;
+      bananasCollected++;
+      totalBananas++;
+      spawnParticles(b.x, b.y, C.banana, 10);
+      document.getElementById('hud-bananas').textContent = `${bananasCollected}/${lvl.bananasNeeded}`;
+    }
+  });
+
+  // check win (reach tower with all bananas)
+  const towerRect = {x: lvl.towerX, y: 200, w: 64, h: 216};
+  const atTower = player.x < towerRect.x+towerRect.w && player.x+player.w > towerRect.x && player.y < towerRect.y+towerRect.h && player.y+player.h > towerRect.y;
+  if (bananasCollected >= lvl.bananasNeeded && atTower) {
+    gameState = 'win';
+    spawnParticles(player.x, player.y, '#ff6eb4', 30);
+    document.getElementById('win-screen').classList.add('on');
+  }
+
+  // enemies
+  enemies.forEach(e => {
+    if (e.stunned > 0) { e.stunned--; return; }
+    e.w = e.w || 24; e.h = e.h || 24;
+    e.vx = e.dir * e.speed;
+
+    applyPhysics(e);
+
+    if (e.x <= e.range[0])          { e.x = e.range[0];        e.dir =  1; }
+    if (e.x + e.w >= e.range[1])    { e.x = e.range[1] - e.w;  e.dir = -1; }
+
+    // enemy vs player
+    if (player.invincible <= 0 && !player.dead) {
+      const hit = player.x < e.x+e.w && player.x+player.w > e.x &&
+                  player.y < e.y+e.h && player.y+player.h > e.y;
+      if (hit) {
+        if (player.vy > 0 && player.y + player.h < e.y + 14) {
+          e.stunned = 999;
+          player.vy = -9;
+          spawnParticles(e.x+12, e.y+12, C.enemy, 12);
+        } else {
+          killPlayer();
+        }
+      }
+    }
+  });
+
+  // particles
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life -= p.decay;
+  });
+  particles = particles.filter(p => p.life > 0);
+
+  // camera (not needed since level fits in W, but ready for future)
+  cameraX = 0;
+}
+
+function killPlayer() {
+  if (player.invincible > 0 || player.dead) return;
+  player.dead = true;
+  player.vy = -10;
+  player.vx = player.facingRight ? 2 : -2;
+  player.deathTimer = 0;
+  spawnParticles(player.x+player.w/2, player.y, '#ff4466', 16);
+}
+
+// ── Draw helpers ───────────────────────────────────────────────────────────
+function drawPixelRect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+function drawCloud(x, y, w) {
+  ctx.fillStyle = C.cloud;
+  ctx.globalAlpha = 0.18;
+  ctx.beginPath();
+  ctx.ellipse(x, y, w/2, 14, 0, 0, Math.PI*2);
+  ctx.ellipse(x-w*0.2, y+5, w*0.3, 10, 0, 0, Math.PI*2);
+  ctx.ellipse(x+w*0.2, y+5, w*0.3, 10, 0, 0, Math.PI*2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawBackground() {
+  // Sky gradient
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, '#1a0a3e');
+  grad.addColorStop(0.6, '#0d2b6b');
+  grad.addColorStop(1, '#1a3a1a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,H);
+
+  // Stars
+  ctx.fillStyle = 'rgba(255,255,220,0.6)';
+  for (let i = 0; i < 40; i++) {
+    const sx = ((i * 197 + frameCount*0.02) % W);
+    const sy = (i * 83) % 200;
+    const s = (Math.sin(frameCount*0.05 + i) * 0.5 + 0.5) * 1.5 + 0.5;
+    ctx.fillRect(sx, sy, s, s);
+  }
+
+  // clouds
+  clouds.forEach(c => drawCloud(c.x, c.y, c.w));
+}
+
+function drawPlatform(p) {
+  if (p.type === 'ground') {
+    // grass top
+    drawPixelRect(p.x, p.y, p.w, 8, C.grassTop);
+    drawPixelRect(p.x, p.y+8, p.w, p.h-8, C.ground);
+    // grass blades
+    ctx.fillStyle = C.grass;
+    for (let gx = p.x+4; gx < p.x+p.w-4; gx += 8) {
+      ctx.fillRect(gx, p.y-4, 3, 5);
+      ctx.fillRect(gx+2, p.y-6, 2, 4);
+    }
+    // brick pattern
+    ctx.fillStyle = C.brickDark;
+    for (let bx = p.x; bx < p.x+p.w; bx+=32) {
+      for (let by = p.y+10; by < p.y+p.h; by+=16) {
+        ctx.fillRect(bx, by, 30, 1);
+      }
+    }
+  } else {
+    // floating brick
+    drawPixelRect(p.x, p.y, p.w, p.h, C.brick);
+    drawPixelRect(p.x, p.y, p.w, 4, C.brickLight);
+    drawPixelRect(p.x, p.y+p.h-3, p.w, 3, C.brickDark);
+    ctx.fillStyle = C.brickDark;
+    for (let bx=p.x; bx<p.x+p.w; bx+=16) ctx.fillRect(bx, p.y, 1, p.h);
+    ctx.fillRect(p.x, p.y + Math.floor(p.h/2), p.w, 1);
+  }
+}
+
+function drawTower(x, bananasNeeded) {
+  const tw = 64, th = 220;
+  const ty = H - 34 - th;
+  // body
+  drawPixelRect(x, ty, tw, th, C.tower);
+  // shading
+  drawPixelRect(x, ty, 6, th, 'rgba(255,255,255,0.07)');
+  drawPixelRect(x+tw-6, ty, 6, th, 'rgba(0,0,0,0.15)');
+  // battlements
+  for (let i=0; i<4; i++) drawPixelRect(x+i*18, ty-14, 12, 14, C.towerDark);
+  // windows
+  ctx.fillStyle = bananasCollected >= bananasNeeded ? '#00ff88' : C.towerWindow;
+  ctx.globalAlpha = 0.7;
+  ctx.fillRect(x+16, ty+30, 14, 18);
+  ctx.fillRect(x+34, ty+30, 14, 18);
+  ctx.fillRect(x+24, ty+70, 16, 22);
+  ctx.globalAlpha = 1;
+  // door
+  ctx.fillStyle = bananasCollected >= bananasNeeded ? '#00ff88' : '#2a1a0a';
+  ctx.fillRect(x+18, ty+th-50, 28, 50);
+  ctx.fillStyle = bananasCollected >= bananasNeeded ? '#00cc66' : '#1a0e06';
+  ctx.fillRect(x+20, ty+th-48, 12, 48);
+
+  // Tadala in window (pixel art face)
+  const wx = x+24, wy = ty+72;
+  // head
+  ctx.fillStyle = '#c47830';
+  ctx.fillRect(wx+2, wy+2, 12, 12);
+  // eyes
+  ctx.fillStyle = '#1a0a00';
+  ctx.fillRect(wx+4, wy+5, 3, 3);
+  ctx.fillRect(wx+9, wy+5, 3, 3);
+  // mouth (smile)
+  ctx.fillRect(wx+5, wy+10, 6, 2);
+  // hair
+  ctx.fillStyle = '#1a0a00';
+  ctx.fillRect(wx+2, wy+2, 12, 3);
+  ctx.fillRect(wx, wy+3, 2, 6);
+  ctx.fillRect(wx+14, wy+3, 2, 6);
+  // heart above
+  if (frameCount % 60 < 30) {
+    ctx.fillStyle = '#ff6eb4';
+    ctx.font = '12px serif';
+    ctx.fillText('💛', wx+1, wy-2);
+  }
+  // label
+  ctx.fillStyle = '#ffd700';
+  ctx.font = '7px "Press Start 2P"';
+  ctx.fillText('TADALA', x+2, ty-20);
+  if (bananasCollected >= bananasNeeded) {
+    ctx.fillStyle = '#00ff88';
+    ctx.fillText('OPEN!', x+10, ty+th-55);
+  } else {
+    ctx.fillStyle = '#ff6644';
+    ctx.fillText(`${bananasCollected}/${bananasNeeded}`, x+14, ty+th-55);
+  }
+}
+
+function drawBanana(b) {
+  if (b.collected) return;
+  const bx = b.x, by = b.y + Math.sin(b.bob)*4;
+  // banana shape (pixel)
+  ctx.fillStyle = C.banana;
+  ctx.fillRect(bx-4, by-8, 8, 4);
+  ctx.fillRect(bx-6, by-4, 12, 4);
+  ctx.fillRect(bx-5, by, 10, 4);
+  ctx.fillRect(bx-3, by+4, 6, 3);
+  // shine
+  ctx.fillStyle = C.bananaShine;
+  ctx.fillRect(bx-2, by-7, 2, 2);
+  // stem
+  ctx.fillStyle = '#6b3a10';
+  ctx.fillRect(bx-1, by-11, 3, 4);
+}
+
+function drawEnemy(e) {
+  if (e.stunned > 0 && e.stunned < 999) return; // fading
+  if (e.stunned === 999) return; // dead
+  const ex = e.x, ey = e.y;
+  const flip = e.dir < 0;
+
+  ctx.save();
+  if (flip) { ctx.translate(ex+12, ey); ctx.scale(-1,1); ctx.translate(-12, 0); }
+  else ctx.translate(ex, ey);
+
+  // body (goomba-like)
+  ctx.fillStyle = C.enemy;
+  ctx.fillRect(2, 6, 20, 16);
+  ctx.fillStyle = C.enemyDark;
+  ctx.fillRect(2, 18, 20, 4);
+  // head
+  ctx.fillStyle = C.enemy;
+  ctx.fillRect(0, 0, 24, 10);
+  // eyes
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(4, 2, 5, 5);
+  ctx.fillRect(14, 2, 5, 5);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(6, 3, 3, 3);
+  ctx.fillRect(16, 3, 3, 3);
+  // feet
+  const footOff = Math.sin(frameCount * 0.15) * 2;
+  ctx.fillStyle = C.enemyDark;
+  ctx.fillRect(2, 22+footOff, 8, 4);
+  ctx.fillRect(14, 22-footOff, 8, 4);
+
+  ctx.restore();
+}
+
+function drawPlayer() {
+  if (player.dead) {
+    // spin
+    ctx.save();
+    ctx.translate(player.x+player.w/2, player.y+player.h/2);
+    ctx.rotate(player.deathTimer * 0.2);
+    ctx.fillStyle = '#ff4466';
+    ctx.fillRect(-player.w/2, -player.h/2, player.w, player.h);
+    ctx.restore();
+    return;
+  }
+
+  if (player.invincible > 0 && Math.floor(frameCount/4)%2===0) return;
+
+  const px = player.x, py = player.y;
+  const dir = player.facingRight ? 1 : -1;
+
+  ctx.save();
+  if (!player.facingRight) { ctx.translate(px+player.w, py); ctx.scale(-1,1); }
+  else ctx.translate(px, py);
+
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.ellipse(player.w/2, player.h+2, player.w/2, 4, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // body
+  ctx.fillStyle = C.player;
+  ctx.fillRect(3, 10, 20, 18);
+  // shirt detail
+  ctx.fillStyle = C.playerDark;
+  ctx.fillRect(3, 20, 20, 8);
+  // head
+  ctx.fillStyle = '#d4884a';
+  ctx.fillRect(2, 0, 22, 12);
+  // hat (mario style)
+  ctx.fillStyle = '#e03030';
+  ctx.fillRect(0, 1, 26, 6);
+  ctx.fillRect(4, -4, 18, 6);
+  // eyes
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(14, 3, 6, 5);
+  ctx.fillStyle = '#1a0a00';
+  ctx.fillRect(16, 4, 4, 4);
+  // mustache
+  ctx.fillStyle = '#6b3010';
+  ctx.fillRect(8, 10, 14, 2);
+  ctx.fillRect(6, 8, 6, 4);
+
+  // legs
+  const legSwing = player.onGround ? Math.sin(frameCount * 0.25) * 4 : 0;
+  ctx.fillStyle = '#3a5a8c';
+  ctx.fillRect(3, 28+legSwing, 8, 8);
+  ctx.fillRect(14, 28-legSwing, 8, 8);
+  // shoes
+  ctx.fillStyle = '#2a1a0a';
+  ctx.fillRect(1, 34+legSwing, 11, 4);
+  ctx.fillRect(13, 34-legSwing, 11, 4);
+
+  ctx.restore();
+}
+
+function drawParticles() {
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x-p.size/2), Math.round(p.y-p.size/2), p.size, p.size);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawHUD() {
+  // banana progress bar
+  const lvl = makeLevel(level);
+  const barW = 160, barH = 10;
+  const barX = W/2 - barW/2, barY = 6;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(barX-1, barY-1, barW+2, barH+2);
+  ctx.fillStyle = '#333';
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.fillStyle = C.banana;
+  ctx.fillRect(barX, barY, (bananasCollected/lvl.bananasNeeded)*barW, barH);
+  ctx.fillStyle = '#fff';
+  ctx.font = '7px "Press Start 2P"';
+  ctx.textAlign = 'center';
+  ctx.fillText(`🍌 ${bananasCollected}/${lvl.bananasNeeded}`, W/2, barY+barH+10);
+  ctx.textAlign = 'left';
+}
+
+// ── Main draw ──────────────────────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  drawBackground();
+  const lvl = makeLevel(level);
+  platforms.forEach(drawPlatform);
+  drawTower(lvl.towerX, lvl.bananasNeeded);
+  bananas.forEach(drawBanana);
+  enemies.forEach(drawEnemy);
+  drawPlayer();
+  drawParticles();
+  drawHUD();
+}
+
+// ── Game loop ──────────────────────────────────────────────────────────────
+let animId;
+function loop() {
+  update();
+  draw();
+  animId = requestAnimationFrame(loop);
+}
+
+// ── Button wiring ──────────────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('start-screen').classList.remove('on');
+  level = 1; lives = 3; totalBananas = 0;
+  initLevel();
+  loop();
+});
+
+document.getElementById('retry-btn').addEventListener('click', () => {
+  document.getElementById('gameover-screen').classList.remove('on');
+  level = 1; lives = 3; totalBananas = 0;
+  initLevel();
+});
+
+document.getElementById('next-btn').addEventListener('click', () => {
+  document.getElementById('win-screen').classList.remove('on');
+  level = Math.min(level+1, 3);
+  initLevel();
+});
+</script>
+</body>
+</html>
